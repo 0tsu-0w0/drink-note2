@@ -14,8 +14,11 @@ export async function GET(request: Request) {
   }
   const { url, key } = supabaseEnv();
   const supabase = createClient(url, key, { auth: { persistSession: false } });
-  /* RLS で中身は空になる。DB まで届けば十分。 */
-  const { error } = await supabase.from("drinks").select("id", { head: true, count: "exact" }).limit(1);
-  if (error) return Response.json({ ok: false, error: error.message }, { status: 500 });
+  /*
+   * 未ログイン（anon）にはテーブル権限がないので、正常時は 42501（権限なし）が返る。
+   * これは DB まで届いた証拠なので成功とみなす。HEAD だとエラーコードを読めないため GET にする。
+   */
+  const { error } = await supabase.from("drinks").select("id").limit(1);
+  if (error && error.code !== "42501") return Response.json({ ok: false, error: error.message }, { status: 500 });
   return Response.json({ ok: true });
 }
