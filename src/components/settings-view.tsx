@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { clearDrafts } from "@/lib/draft";
+import { clearOutbox, flush, pendingCount } from "@/lib/outbox";
+import { clearSnapshots } from "@/lib/snapshot";
 import { historyCache, monthCache } from "@/lib/history-cache";
 
 type Theme = "system" | "light" | "dark";
@@ -11,6 +13,8 @@ type Theme = "system" | "light" | "dark";
 export function SettingsView({ account, provider }: { account: string; provider: string }) {
   const router = useRouter();
   const [theme, setTheme] = useState<Theme>("system");
+  /* 送信待ちが残っていることを伝えた */
+  const [warned, setWarned] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +38,16 @@ export function SettingsView({ account, provider }: { account: string; provider:
 
   async function signOut() {
     setBusy(true);
+    /* 送信待ちがあれば先に送る。送れなければ、消えることを一度だけ伝える */
+    if (pendingCount()) await flush().catch(() => {});
+    if (pendingCount() && !warned) {
+      setWarned(true);
+      setBusy(false);
+      return;
+    }
     clearDrafts();
+    clearOutbox();
+    clearSnapshots();
     historyCache.clear();
     monthCache.clear();
     await createClient().auth.signOut();
@@ -53,6 +66,8 @@ export function SettingsView({ account, provider }: { account: string; provider:
       return;
     }
     clearDrafts();
+    clearOutbox();
+    clearSnapshots();
     historyCache.clear();
     monthCache.clear();
     await supabase.auth.signOut();
@@ -85,8 +100,13 @@ export function SettingsView({ account, provider }: { account: string; provider:
           {account}
           {provider && account !== provider && <span className="muted">（{provider}）</span>}
         </p>
+        {warned && (
+          <p className="errbox" role="alert">
+            まだ送信できていない記録があります。いまログアウトすると、その記録は消えます。
+          </p>
+        )}
         <button type="button" className="btn btn-block" disabled={busy} onClick={() => void signOut()}>
-          ログアウト
+          {warned ? "消してログアウト" : "ログアウト"}
         </button>
       </section>
 

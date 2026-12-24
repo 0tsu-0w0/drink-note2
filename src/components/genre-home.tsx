@@ -5,17 +5,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GENRES, kindsOf, type Genre } from "@/lib/domain";
 import { fmtDay, ranking, stars, weekSummary } from "@/lib/stats";
-import { resendLeft } from "@/lib/outbox";
+import { forgetSent, useDrinksWithPending } from "@/lib/outbox";
+import { saveSnapshot } from "@/lib/snapshot";
 import { applyReturnScroll, rememberFrom } from "@/lib/return-to";
 import type { Drink } from "@/lib/types";
 import { DrinkRow } from "@/components/drink-row";
+import { LocalRow } from "@/components/pending-row";
 import { RecordSheet } from "@/components/record-sheet";
-import { useToast } from "@/components/toast";
 import { KindIcon } from "@/components/kind-icon";
 import { GearIcon, PlusIcon } from "@/components/icons";
 import { tabDirection } from "@/components/page-transition";
 
 type Props = {
+  uid: string;
   genre: Genre;
   drinks: Drink[];
   words: string[];
@@ -23,9 +25,9 @@ type Props = {
   template: Drink | null;
 };
 
-export function GenreHome({ genre, drinks, words, editing, template }: Props) {
+export function GenreHome({ uid, genre, drinks: serverDrinks, words, editing, template }: Props) {
   const router = useRouter();
-  const toast = useToast();
+  const { drinks, pending } = useDrinksWithPending(uid, genre, serverDrinks);
   const [open, setOpen] = useState(!!(editing || template));
   /* 最初の一杯で選んだ種類 */
   const [startKind, setStartKind] = useState<string | null>(null);
@@ -40,19 +42,14 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
     if (now) applyReturnScroll(GENRES[genre].path);
   }, [now, genre]);
 
-  /* 前回、送りきる前に閉じられた記録があれば送る */
-  useEffect(() => {
-    const send = async () => {
-      const { settled, added } = await resendLeft();
-      if (!settled) return;
-      if (added) toast.show({ title: `送れていなかった記録を保存しました（${added}件）` });
-      /* 閉じる直前に届いていた分も、いまの一覧には載っていないことがある */
-      router.refresh();
-    };
-    void send();
-    window.addEventListener("online", send);
-    return () => window.removeEventListener("online", send);
-    // 開いたときと、通信が戻ったときだけ
+  /* 届いた分が一覧に載ったので、つなぎの表示をやめる */
+  useLayoutEffect(() => forgetSent(), [serverDrinks]);
+  /* 通信できないときのために控えておく */
+  useEffect(() => saveSnapshot(genre, { uid, drinks: serverDrinks, words }), [genre, uid, serverDrinks, words]);
+
+  const editPendingRow = useCallback((d: Drink) => {
+    setSheetSrc({ editing: d, template: null });
+    setOpen(true);
   }, []);
 
   useEffect(() => {
@@ -67,7 +64,7 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
     setStartKind(null);
     if (sheetSrc.editing || sheetSrc.template) {
       setSheetSrc({ editing: null, template: null });
-      router.replace(GENRES[genre].path, { scroll: false });
+      if (window.location.search) router.replace(GENRES[genre].path, { scroll: false });
     }
   }, [genre, router, sheetSrc]);
 
@@ -150,9 +147,15 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
               最近の記録
             </h2>
             <ul className="drink-list">
-              {recent.map((d) => (
-                <DrinkRow key={d.id} d={d} showDay={now ? fmtDay(d.drank_at, now) : ""} fresh={d.client_id === freshId} />
-              ))}
+              {recent.map((d) => {
+                const p = pending.get(d.client_id);
+                const shared = { d, showDay: now ? fmtDay(d.drank_at, now) : "", fresh: d.client_id === freshId };
+                return p ? (
+                  <LocalRow key={d.id} {...shared} waiting={p.waiting} onEdit={() => editPendingRow(d)} />
+                ) : (
+                  <DrinkRow key={d.id} {...shared} />
+                );
+              })}
             </ul>
             {drinks.length > recent.length && (
               <p style={{ textAlign: "center", margin: "8px 0 0" }}>
@@ -207,6 +210,7 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
       {open && (
         <RecordSheet
           key={sheetSrc.editing?.id ?? sheetSrc.template?.id ?? "new"}
+          uid={uid}
           genre={genre}
           drinks={drinks}
           words={words}
@@ -215,6 +219,8 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
           startKind={startKind}
           onClose={close}
           onSaved={setFreshId}
+          pending={!!sheetSrc.editing && pending.has(sheetSrc.editing.client_id)}
+          onEditPending={editPendingRow}
         />
       )}
     </div>

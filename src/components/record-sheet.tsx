@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { GENRES, kindOf, kindsOf, normalizeName, type Genre } from "@/lib/domain";
 import { draftKey, readDraft, writeDraft, type Draft } from "@/lib/draft";
-import { forgetSending, sendRow } from "@/lib/outbox";
+import { editPending, findPending, removePending, sendNew, type OutRow } from "@/lib/outbox";
 import { candidates, fmtDate, groupByName, stars } from "@/lib/stats";
 import type { Drink } from "@/lib/types";
 import { useToast } from "@/components/toast";
 
 type Props = {
+  uid: string;
   genre: Genre;
   /** このジャンルの記録（新しい順）。候補と回数の計算に使う */
   drinks: Drink[];
@@ -23,6 +24,10 @@ type Props = {
   /** 新しく記録するときに選んでおく種類 */
   startKind?: string | null;
   onClose: () => void;
+  /** editing がまだ送られていない記録のとき true */
+  pending?: boolean;
+  /** 保存した記録がまだ端末にしかないとき、「直す」で呼ぶ */
+  onEditPending: (d: Drink) => void;
   /** 新規保存したとき（一覧で新しい行を目立たせるため） */
   onSaved?: (clientId: string) => void;
 };
@@ -56,7 +61,7 @@ function initialValues(genre: Genre, drinks: Drink[], editing?: Drink | null, te
   };
 }
 
-export function RecordSheet({ genre, drinks, words: initialWords, editing, template, startKind, onClose: close, onSaved }: Props) {
+export function RecordSheet({ uid, genre, drinks, words: initialWords, editing, template, startKind, onClose: close, onSaved, pending, onEditPending }: Props) {
   const router = useRouter();
   const toast = useToast();
   const openedAt = useRef(Date.now());
@@ -289,6 +294,14 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
     };
     const supabase = createClient();
 
+    /* まだ送っていない記録は、端末の控えを直す */
+    if (editing && editPending(editing.client_id, row)) {
+      writeDraft(storeKey, null);
+      toast.show({ title: "保存しました" });
+      onClose();
+      return;
+    }
+
     if (editing) {
       setSaving(true);
       const { error } = await supabase.from("drinks").update(row).eq("id", editing.id);
@@ -321,48 +334,50 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
     onSaved?.(clientId);
     onClose();
 
-    /* 失敗しても入力を失わないよう、書きかけに戻す。先に別の書きかけがあれば上書きしない */
-    const newKey = draftKey(genre);
-    const values: Draft = { ...current, flavors: allFlavors, when: toLocalInput(drankAt) };
-    const isMine = () => JSON.stringify(readDraft(newKey)) === JSON.stringify(values);
-
-    const insert = async (): Promise<boolean> => {
-      if (!(await sendRow({ ...row, id, client_id: clientId, entry_seconds: entrySeconds }))) {
-        if (!readDraft(newKey)) writeDraft(newKey, values);
-        /* 書きかけに戻せたら控えは要らない。戻せなければ控えを残し、次に開いたときに送る */
-        if (isMine()) forgetSending(clientId);
-        toast.show({
-          title: "保存できませんでした",
-          sub: isMine() ? "内容は書きかけに残っています" : "次にアプリを開いたときに送り直します",
-          ms: 30000,
-          action: {
-            label: "再試行",
-            run: async () => {
-              if (!(await insert())) return;
-              if (isMine()) writeDraft(newKey, null);
-              toast.show({ title: "保存しました" });
-            },
+    const sent: OutRow = { ...row, id, client_id: clientId, entry_seconds: entrySeconds };
+    const offline = !navigator.onLine;
+    const saved = sendNew(uid, sent);
+    const show = (waiting: boolean) =>
+      toast.show({
+        title: `${row.name}　${nth}回目`,
+        sub: waiting ? "端末に保存しました（送信待ち）" : sub,
+        ms: 6000,
+        action: {
+          label: "直す",
+          run: async () => {
+            /* まだ端末にしかなければ、そのまま直せる */
+            const d = findPending(clientId);
+            if (d) onEditPending(d);
+            else if ((await saved) === "sent") router.push(`${GENRES[genre].path}?edit=${id}`, { scroll: false });
           },
-        });
-        return false;
-      }
-      router.refresh();
-      return true;
-    };
-    const saved = insert();
-    toast.show({
-      title: `${row.name}　${nth}回目`,
-      sub,
-      ms: 6000,
-      action: {
-        label: "直す",
-        run: async () => {
-          /* 通信が終わる前に押されたら、保存を待ってから開く */
-          if (await saved) router.push(`${GENRES[genre].path}?edit=${id}`, { scroll: false });
         },
-      },
-    });
-    await saved;
+      });
+    show(offline);
+
+    const result = await saved;
+    if (result === "sent") router.refresh();
+    else if (result === "waiting") {
+      if (!offline) show(true);
+    } else {
+      /* 内容が原因で断られた。入力を失わないよう書きかけに戻す。先に別の書きかけがあれば上書きしない */
+      const newKey = draftKey(genre);
+      const kept = !readDraft(newKey);
+      if (kept) writeDraft(newKey, { ...current, flavors: allFlavors, when: toLocalInput(drankAt) });
+      toast.show({
+        title: "保存できませんでした",
+        sub: kept ? "内容は書きかけに残っています" : "もう一度記録してください",
+        ms: 10000,
+      });
+    }
+  }
+
+  /* まだ送っていない記録を消す。通信が要らないので、その場で消して「元に戻す」を出す */
+  function remove() {
+    if (!editing) return;
+    const undo = removePending(editing.client_id);
+    writeDraft(storeKey, null);
+    toast.show({ title: `「${editing.name}」を削除しました`, ms: 6000, action: { label: "元に戻す", run: undo } });
+    onClose();
   }
 
   const title = editing ? "記録を直す" : `${GENRES[genre].label}を記録`;
@@ -663,6 +678,12 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
                 />
               </div>
             </div>
+          )}
+
+          {pending && (
+            <button type="button" className="btn btn-danger" onClick={remove}>
+              この記録を削除
+            </button>
           )}
         </div>
 

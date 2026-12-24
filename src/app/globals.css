@@ -132,15 +132,17 @@ button { cursor: pointer; }
   list-style: none; margin: 0 auto; padding: 0; max-width: 560px;
   display: grid; grid-template-columns: repeat(3, 1fr);
 }
-.tabbar a {
+.tabbar button { width: 100%; border: 0; background: none; padding: 0; }
+.tabbar ul:not(:has(li:nth-child(3))) { grid-template-columns: repeat(2, 1fr); }
+.tabbar :is(a, button) {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   height: var(--tabbar-h); text-decoration: none; color: var(--muted);
   font-size: 13px; font-weight: 600;
 }
-.tabbar a svg { width: 26px; height: 26px; }
-.tabbar a[aria-current="page"] { color: var(--ink); }
-.tabbar a[aria-current="page"].t-cafe { color: var(--cafe); }
-.tabbar a[aria-current="page"].t-alcohol { color: var(--alcohol); }
+.tabbar :is(a, button) svg { width: 26px; height: 26px; }
+.tabbar :is(a, button)[aria-current="page"] { color: var(--ink); }
+.tabbar :is(a, button)[aria-current="page"].t-cafe { color: var(--cafe); }
+.tabbar :is(a, button)[aria-current="page"].t-alcohol { color: var(--alcohol); }
 
 /* ============ 記録ボタン（右下） ============ */
 .fab {
@@ -181,6 +183,8 @@ button { cursor: pointer; }
   width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent);
 }
 .kind-icon svg { width: 26px; height: 26px; }
+button.drink-row { width: 100%; text-align: left; }
+.drink-row .waiting { font-size: 13px; font-weight: 700; color: var(--accent); }
 .drink-row .body { flex: 1; min-width: 0; }
 .drink-row .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drink-row .meta { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -188,6 +192,12 @@ button { cursor: pointer; }
 .stars-text { color: var(--star); letter-spacing: 1px; }
 .day-head { font-size: 14px; font-weight: 700; color: var(--ink-2); margin: 20px 0 8px; }
 section:first-of-type > .day-head { margin-top: 0; }
+
+.offline-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px;
+  padding: 4px 14px; border-radius: 12px; background: var(--surface-2); color: var(--ink-2); font-size: 15px;
+}
+.offline-note .linkbtn { flex: none; }
 
 .empty { text-align: center; color: var(--muted); padding: 32px 8px; }
 
@@ -410,7 +420,7 @@ section:first-of-type > .day-head { margin-top: 0; }
 
 .chip { transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
 .drink-row { transition: background-color 150ms ease, transform 120ms ease; }
-.drink-row:active { transform: scale(.985); }
+.drink-row:not(.still):active { transform: scale(.985); }
 .drink-row.fresh { animation: fresh 1200ms ease-out; }
 @keyframes fresh {
   0% { background: var(--accent-soft); transform: translateY(-8px); opacity: 0; }

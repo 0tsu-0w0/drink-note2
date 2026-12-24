@@ -35,6 +35,7 @@ export async function loadGenre(genre: Genre, params: { edit?: string; again?: s
   }
 
   return {
+    uid: user.id,
     drinks,
     words,
     editing: isUuid(params.edit) ? target : null,

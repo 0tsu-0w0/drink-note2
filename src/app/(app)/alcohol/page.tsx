@@ -9,7 +9,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   if (data.error) return <p className="errbox page">記録を読み込めませんでした。通信状態を確認して、開き直してください。</p>;
   return (
     <PageTransition>
-      <GenreHome genre="alcohol" drinks={data.drinks} words={data.words} editing={data.editing} template={data.template} />
+      <GenreHome uid={data.uid} genre="alcohol" drinks={data.drinks} words={data.words} editing={data.editing} template={data.template} />
     </PageTransition>
   );
 }
