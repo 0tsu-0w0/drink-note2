@@ -17,10 +17,13 @@ async function refresh() {
   if (old && (await old.text()) === html) return;
 
   const assets = new Set(
-    [...html.matchAll(/(?:\/_next\/)?static\/(?:chunks|css|media)\/[^"'\\\s<>)]+/g)].map(([m]) =>
+    /* 置き場所は環境で違う（Vercel では static/immutable/ の下）ので、拡張子で拾う */
+    [...html.matchAll(/(?:\/_next\/)?static\/[\w~.\-/]+\.(?:js|css|woff2)(?:\?[\w=&.\-]*)?/g)].map(([m]) =>
       new URL(m.startsWith("/") ? m : `/_next/${m}`, self.location.origin).href,
     ),
   );
+  /* 部品が見つからないまま画面だけ置くと、開いたときに動かない */
+  if (![...assets].some((u) => u.includes(".js"))) throw new Error("assets not found");
   await cache.addAll([...assets]);
   /* 部品が揃ってから画面を差し替える。途中で失敗しても前の組み合わせが残る */
   await cache.put(PAGE, res);
