@@ -174,7 +174,11 @@ button { cursor: pointer; }
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 12px 14px; text-decoration: none; min-height: 64px;
 }
-.drink-row .bar { width: 10px; height: 10px; border-radius: 999px; background: var(--accent); flex: none; }
+.kind-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent);
+}
+.kind-icon svg { width: 26px; height: 26px; }
 .drink-row .body { flex: 1; min-width: 0; }
 .drink-row .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drink-row .meta { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -184,6 +188,18 @@ button { cursor: pointer; }
 section:first-of-type > .day-head { margin-top: 0; }
 
 .empty { text-align: center; color: var(--muted); padding: 32px 8px; }
+
+/* ============ 最初の一杯（記録が0件のとき） ============ */
+.start h2 { font-size: 20px; margin: 16px 0 4px; }
+.start p { margin: 0 0 16px; color: var(--ink-2); }
+.start-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.start-grid button {
+  display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px;
+  text-align: left; font-weight: 700; font-size: 15px; line-height: 1.35;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+
+.start-grid .kl { word-break: keep-all; }
 
 /* ============ 候補 ============ */
 /* 1列の横スクロール。端まで流して、続きがあることを見せる */

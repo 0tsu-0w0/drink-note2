@@ -4,6 +4,7 @@ import Link from "next/link";
 import { kindLabel } from "@/lib/domain";
 import { fmtTime, stars } from "@/lib/stats";
 import { rememberFrom } from "@/lib/return-to";
+import { KindIcon } from "@/components/kind-icon";
 import type { Drink } from "@/lib/types";
 
 export function DrinkRow({ d, showDay, fresh }: { d: Drink; showDay?: string; fresh?: boolean }) {
@@ -11,7 +12,7 @@ export function DrinkRow({ d, showDay, fresh }: { d: Drink; showDay?: string; fr
   return (
     <li>
       <Link href={`/d/${d.id}`} className={`drink-row g-${d.genre}${fresh ? " fresh" : ""}`} transitionTypes={["nav-forward"]} onClick={() => rememberFrom(d.id)}>
-        <span className="bar" aria-hidden="true" />
+        <KindIcon genre={d.genre} kind={d.kind} />
         <span className="body">
           <span className="name" style={{ display: "block" }}>
             {d.name}

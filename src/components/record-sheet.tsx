@@ -19,6 +19,8 @@ type Props = {
   editing?: Drink | null;
   /** 「もう一度」の元になる記録 */
   template?: Drink | null;
+  /** 新しく記録するときに選んでおく種類 */
+  startKind?: string | null;
   onClose: () => void;
   /** 新規保存したとき（一覧で新しい行を目立たせるため） */
   onSaved?: (clientId: string) => void;
@@ -35,10 +37,10 @@ function emptyToNull(s: string): string | null {
 }
 
 /** 書きかけがないときの、フォームの最初の値 */
-function initialValues(genre: Genre, drinks: Drink[], editing?: Drink | null, template?: Drink | null): Draft {
+function initialValues(genre: Genre, drinks: Drink[], editing?: Drink | null, template?: Drink | null, startKind?: string | null): Draft {
   const src = editing ?? template;
   return {
-    kind: src?.kind ?? drinks[0]?.kind ?? kindsOf(genre)[0].key,
+    kind: src?.kind ?? startKind ?? drinks[0]?.kind ?? kindsOf(genre)[0].key,
     name: src?.name ?? "",
     rating: editing?.rating ?? 0,
     memo: editing?.memo ?? "",
@@ -53,14 +55,14 @@ function initialValues(genre: Genre, drinks: Drink[], editing?: Drink | null, te
   };
 }
 
-export function RecordSheet({ genre, drinks, words: initialWords, editing, template, onClose: close, onSaved }: Props) {
+export function RecordSheet({ genre, drinks, words: initialWords, editing, template, startKind, onClose: close, onSaved }: Props) {
   const router = useRouter();
   const toast = useToast();
   const openedAt = useRef(Date.now());
   const src = editing ?? template ?? null;
 
   /* 開いたときの値。保存後に一覧が更新されても変えない */
-  const [base] = useState(() => initialValues(genre, drinks, editing, template));
+  const [base] = useState(() => initialValues(genre, drinks, editing, template, startKind));
   const [kind, setKind] = useState(base.kind);
   const [name, setName] = useState(base.name);
   const [rating, setRating] = useState(base.rating);

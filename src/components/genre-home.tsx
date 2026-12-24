@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { GENRES, type Genre } from "@/lib/domain";
+import { GENRES, kindsOf, type Genre } from "@/lib/domain";
 import { fmtDay, ranking, stars, weekSummary } from "@/lib/stats";
 import { applyReturnScroll, rememberFrom } from "@/lib/return-to";
 import type { Drink } from "@/lib/types";
 import { DrinkRow } from "@/components/drink-row";
 import { RecordSheet } from "@/components/record-sheet";
+import { KindIcon } from "@/components/kind-icon";
 import { GearIcon, PlusIcon } from "@/components/icons";
 import { tabDirection } from "@/components/page-transition";
 
@@ -23,6 +24,8 @@ type Props = {
 export function GenreHome({ genre, drinks, words, editing, template }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(!!(editing || template));
+  /* 最初の一杯で選んだ種類 */
+  const [startKind, setStartKind] = useState<string | null>(null);
   const [sheetSrc, setSheetSrc] = useState({ editing, template });
   /* 週の区切りは端末のタイムゾーンで計算するため、描画後に決める */
   const [now, setNow] = useState<Date | null>(null);
@@ -43,6 +46,7 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
 
   const close = useCallback(() => {
     setOpen(false);
+    setStartKind(null);
     if (sheetSrc.editing || sheetSrc.template) {
       setSheetSrc({ editing: null, template: null });
       router.replace(GENRES[genre].path, { scroll: false });
@@ -62,43 +66,71 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
         </Link>
       </div>
 
-      <section aria-label="今週のまとめ">
-        <div className="summary">
-          <div className="cell">
-            <div className="k">今週</div>
-            <div className="v num">{week ? `${week.count}杯` : "–"}</div>
+      {drinks.length === 0 && (
+        <section className="start" aria-labelledby="h-start">
+          <h2 id="h-start">最初の一杯は？</h2>
+          <p>選んで名前を入れるだけで記録できます。</p>
+          <div className="start-grid">
+            {kindsOf(genre).map((k) => (
+              <button
+                key={k.key}
+                type="button"
+                onClick={() => {
+                  setStartKind(k.key);
+                  setOpen(true);
+                }}
+              >
+                <KindIcon genre={genre} kind={k.key} />
+                {/* 「サワー・チューハイ」は「・」でだけ折り返す */}
+                <span className="kl">
+                  {k.label.split("・").map((t, i) => (
+                    <Fragment key={t}>
+                      {i > 0 && (
+                        <>
+                          ・<wbr />
+                        </>
+                      )}
+                      {t}
+                    </Fragment>
+                  ))}
+                </span>
+              </button>
+            ))}
           </div>
-          <div className="cell">
-            <div className="k">よく飲んだ</div>
-            <div className="v small">{week?.topKind ?? "–"}</div>
-          </div>
-          <div className="cell">
-            <div className="k">いちばん</div>
-            <div className="v small">
-              {week?.best ? (
-                <Link href={`/d/${week.best.id}`} style={{ textDecoration: "none" }} transitionTypes={["nav-forward"]} onClick={() => rememberFrom(week.best!.id)}>
-                  {week.best.name}
-                </Link>
-              ) : (
-                "–"
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
-      <section className="section" aria-labelledby="h-recent">
-        <h2 className="section-title" id="h-recent">
-          最近の記録
-        </h2>
-        {recent.length === 0 ? (
-          <p className="empty">
-            まだ記録がありません。
-            <br />
-            右下の「記録する」から始めましょう。
-          </p>
-        ) : (
-          <>
+      {drinks.length > 0 && (
+        <>
+          <section aria-label="今週のまとめ">
+            <div className="summary">
+              <div className="cell">
+                <div className="k">今週</div>
+                <div className="v num">{week ? `${week.count}杯` : "–"}</div>
+              </div>
+              <div className="cell">
+                <div className="k">よく飲んだ</div>
+                <div className="v small">{week?.topKind ?? "–"}</div>
+              </div>
+              <div className="cell">
+                <div className="k">いちばん</div>
+                <div className="v small">
+                  {week?.best ? (
+                    <Link href={`/d/${week.best.id}`} style={{ textDecoration: "none" }} transitionTypes={["nav-forward"]} onClick={() => rememberFrom(week.best!.id)}>
+                      {week.best.name}
+                    </Link>
+                  ) : (
+                    "–"
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="section" aria-labelledby="h-recent">
+            <h2 className="section-title" id="h-recent">
+              最近の記録
+            </h2>
             <ul className="drink-list">
               {recent.map((d) => (
                 <DrinkRow key={d.id} d={d} showDay={now ? fmtDay(d.drank_at, now) : ""} fresh={d.client_id === freshId} />
@@ -111,9 +143,9 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
                 </Link>
               </p>
             )}
-          </>
-        )}
-      </section>
+          </section>
+        </>
+      )}
 
       {top.length > 0 && (
         <section className="section" aria-labelledby="h-top">
@@ -124,7 +156,7 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
             {top.map((c) => (
               <li key={c.latest.name_key}>
                 <Link href={`/history?q=${encodeURIComponent(c.latest.name)}&genre=${genre}`} className={`drink-row g-${genre}`} transitionTypes={tabDirection(GENRES[genre].path, "/history")}>
-                  <span className="bar" aria-hidden="true" />
+                  <KindIcon genre={genre} kind={c.latest.kind} />
                   <span className="body">
                     <span className="name" style={{ display: "block" }}>
                       {c.latest.name}
@@ -162,6 +194,7 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
           words={words}
           editing={sheetSrc.editing}
           template={sheetSrc.template}
+          startKind={startKind}
           onClose={close}
           onSaved={setFreshId}
         />
