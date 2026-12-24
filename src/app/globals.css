@@ -163,7 +163,9 @@ button { cursor: pointer; }
   border-radius: var(--radius); padding: 16px;
 }
 .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.summary .cell { background: var(--accent-soft); border-radius: 12px; padding: 12px; min-width: 0; }
+.summary .cell { background: var(--accent-soft); border-radius: 12px; padding: 12px; min-width: 0; position: relative; }
+/* 枠のどこを押しても開けるようにする */
+.summary .cell a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
 .summary .k { font-size: 13px; color: var(--ink-2); }
 .summary .v { font-size: 22px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .summary .v.small { font-size: 15px; }
@@ -255,10 +257,10 @@ section:first-of-type > .day-head { margin-top: 0; }
   border: 1px solid var(--line); background: var(--surface);
   font-size: 15px; font-weight: 600; color: var(--ink-2);
 }
-.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-:root[data-theme="dark"] .chip[aria-pressed="true"] { color: #1a1210; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip[aria-pressed="true"] { color: #1a1210; } }
-.chip.sm { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.chip:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] .chip:is([aria-pressed="true"], [aria-checked="true"]) { color: #1a1210; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip:is([aria-pressed="true"], [aria-checked="true"]) { color: #1a1210; } }
+.chip.sm { min-height: 44px; padding: 0 14px; font-size: 14px; }
 
 .stars { display: flex; gap: 4px; }
 .stars button {
@@ -334,9 +336,12 @@ section:first-of-type > .day-head { margin-top: 0; }
 .scroll-chips .chip { flex: none; }
 
 /* ============ カレンダー ============ */
+/* 文中のリンク。見た目を変えずに押せる範囲だけ広げる */
+.fineprint a, .prose > p:first-child a, a[href="#past"] { padding-block: 14px; }
+
 .seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
 .seg button {
-  min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: none;
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: none;
   font-size: 14px; font-weight: 600; color: var(--ink-2); transition: background-color 150ms ease;
 }
 .seg button[aria-pressed="true"] { background: var(--surface); background: light-dark(var(--surface), #51473f); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
@@ -389,6 +394,7 @@ section:first-of-type > .day-head { margin-top: 0; }
 :root { --ease-out: cubic-bezier(.2, .8, .2, 1); }
 
 .sheet-backdrop { animation: fade 220ms ease-out; }
+.sheet:focus { outline: none; }
 .sheet { animation: sheet-up 300ms var(--ease-out); }
 .sheet-backdrop.closing { animation: fade 200ms ease-in reverse forwards; }
 .sheet-backdrop.closing .sheet { animation: sheet-down 200ms ease-in forwards; }

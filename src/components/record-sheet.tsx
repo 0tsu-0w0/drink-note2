@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { GENRES, kindOf, kindsOf, normalizeName, type Genre } from "@/lib/domain";
 import { draftKey, readDraft, writeDraft, type Draft } from "@/lib/draft";
+import { forgetSending, sendRow } from "@/lib/outbox";
 import { candidates, fmtDate, groupByName, stars } from "@/lib/stats";
 import type { Drink } from "@/lib/types";
 import { useToast } from "@/components/toast";
@@ -84,6 +85,7 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
   const [closing, setClosing] = useState(false);
   const [restored, setRestored] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const starsRef = useRef<HTMLDivElement>(null);
   const kindsRef = useRef<HTMLDivElement>(null);
 
@@ -176,6 +178,19 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") dismiss();
+      if (e.key !== "Tab" || !sheetRef.current) return;
+      /* キーボード操作が後ろの画面へ抜けないよう、シートの中で回す */
+      const items = sheetRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), input, textarea");
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      if (e.shiftKey && (at === first || at === sheetRef.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && at === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -183,6 +198,13 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
       window.removeEventListener("keydown", onKey);
     };
   }, [dismiss]);
+
+  /* 読み上げやキーボードの位置をシートに移し、閉じたら元の場所に戻す */
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    sheetRef.current?.focus({ preventScroll: true });
+    return () => opener?.focus?.({ preventScroll: true });
+  }, []);
 
   /* 銘柄に固有のものだけ引き継ぐ。味・香りと場所、すでに書いた★とメモには触らない */
   function applyFrom(d: Drink) {
@@ -222,6 +244,10 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
     if (!flavors.includes(w)) setFlavors((prev) => [...prev, w]);
     if (def.flavors.includes(w) || words.includes(w)) return;
     setWords((prev) => [...prev, w]);
+    await rememberWord(w);
+  }
+
+  async function rememberWord(w: string) {
     await createClient().from("flavor_words").upsert({ genre, word: w }, { onConflict: "user_id,genre,word" });
   }
 
@@ -242,6 +268,11 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
       return;
     }
 
+    /* 「追加」を押し忘れた言葉も一緒に残す */
+    const word = wordDraft.trim().slice(0, 30);
+    const allFlavors = word && !flavors.includes(word) ? [...flavors, word] : flavors;
+    if (word && !def.flavors.includes(word) && !words.includes(word)) void rememberWord(word);
+
     const row = {
       genre,
       kind,
@@ -249,7 +280,7 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
       name: name.trim(),
       rating: rating || null,
       memo: emptyToNull(memo),
-      flavors,
+      flavors: allFlavors,
       origin: emptyToNull(origin),
       maker: emptyToNull(maker),
       place: emptyToNull(place),
@@ -292,18 +323,17 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
 
     /* 失敗しても入力を失わないよう、書きかけに戻す。先に別の書きかけがあれば上書きしない */
     const newKey = draftKey(genre);
-    const values: Draft = { ...current, when: toLocalInput(drankAt) };
+    const values: Draft = { ...current, flavors: allFlavors, when: toLocalInput(drankAt) };
     const isMine = () => JSON.stringify(readDraft(newKey)) === JSON.stringify(values);
 
     const insert = async (): Promise<boolean> => {
-      const { error } = await supabase
-        .from("drinks")
-        .upsert({ ...row, id, client_id: clientId, entry_seconds: entrySeconds }, { onConflict: "user_id,client_id" });
-      if (error) {
+      if (!(await sendRow({ ...row, id, client_id: clientId, entry_seconds: entrySeconds }))) {
         if (!readDraft(newKey)) writeDraft(newKey, values);
+        /* 書きかけに戻せたら控えは要らない。戻せなければ控えを残し、次に開いたときに送る */
+        if (isMine()) forgetSending(clientId);
         toast.show({
           title: "保存できませんでした",
-          sub: isMine() ? "内容は書きかけに残っています" : "通信状態を確認してください",
+          sub: isMine() ? "内容は書きかけに残っています" : "次にアプリを開いたときに送り直します",
           ms: 30000,
           action: {
             label: "再試行",
@@ -341,6 +371,8 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
     <div className={`sheet-backdrop g-${genre}${closing ? " closing" : ""}`} onClick={dismiss}>
       <div
         className="sheet"
+        ref={sheetRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="sheet-title"
@@ -354,7 +386,7 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
         </div>
 
         <div className="sheet-body">
-          {error && <p className="errbox">{error}</p>}
+          {error && <p className="errbox" role="alert">{error}</p>}
 
           {restored && (
             <div className="draft-note" role="status">

@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GENRES, kindsOf, type Genre } from "@/lib/domain";
 import { fmtDay, ranking, stars, weekSummary } from "@/lib/stats";
+import { resendLeft } from "@/lib/outbox";
 import { applyReturnScroll, rememberFrom } from "@/lib/return-to";
 import type { Drink } from "@/lib/types";
 import { DrinkRow } from "@/components/drink-row";
 import { RecordSheet } from "@/components/record-sheet";
+import { useToast } from "@/components/toast";
 import { KindIcon } from "@/components/kind-icon";
 import { GearIcon, PlusIcon } from "@/components/icons";
 import { tabDirection } from "@/components/page-transition";
@@ -23,6 +25,7 @@ type Props = {
 
 export function GenreHome({ genre, drinks, words, editing, template }: Props) {
   const router = useRouter();
+  const toast = useToast();
   const [open, setOpen] = useState(!!(editing || template));
   /* 最初の一杯で選んだ種類 */
   const [startKind, setStartKind] = useState<string | null>(null);
@@ -36,6 +39,21 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
   useLayoutEffect(() => {
     if (now) applyReturnScroll(GENRES[genre].path);
   }, [now, genre]);
+
+  /* 前回、送りきる前に閉じられた記録があれば送る */
+  useEffect(() => {
+    const send = async () => {
+      const { settled, added } = await resendLeft();
+      if (!settled) return;
+      if (added) toast.show({ title: `送れていなかった記録を保存しました（${added}件）` });
+      /* 閉じる直前に届いていた分も、いまの一覧には載っていないことがある */
+      router.refresh();
+    };
+    void send();
+    window.addEventListener("online", send);
+    return () => window.removeEventListener("online", send);
+    // 開いたときと、通信が戻ったときだけ
+  }, []);
 
   useEffect(() => {
     if (editing || template) {

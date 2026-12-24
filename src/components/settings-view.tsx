@@ -72,7 +72,7 @@ export function SettingsView({ account, provider }: { account: string; provider:
               ["dark", "ダーク"],
             ] as const
           ).map(([k, label]) => (
-            <button key={k} type="button" role="radio" className="chip" aria-checked={theme === k} aria-pressed={theme === k} onClick={() => applyTheme(k)}>
+            <button key={k} type="button" role="radio" className="chip" aria-checked={theme === k} onClick={() => applyTheme(k)}>
               {label}
             </button>
           ))}
