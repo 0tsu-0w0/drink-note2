@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { clearDrafts } from "@/lib/draft";
 
 type Theme = "system" | "light" | "dark";
 
@@ -32,6 +33,7 @@ export function SettingsView({ account, provider }: { account: string; provider:
 
   async function signOut() {
     setBusy(true);
+    clearDrafts();
     await createClient().auth.signOut();
     router.replace("/");
     router.refresh();
@@ -47,6 +49,7 @@ export function SettingsView({ account, provider }: { account: string; provider:
       setError("削除できませんでした。時間をおいてもう一度お試しください。");
       return;
     }
+    clearDrafts();
     await supabase.auth.signOut();
     router.replace("/");
     router.refresh();

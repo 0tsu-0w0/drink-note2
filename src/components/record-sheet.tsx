@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { GENRES, kindOf, kindsOf, normalizeName, type Genre } from "@/lib/domain";
+import { draftKey, readDraft, writeDraft, type Draft } from "@/lib/draft";
 import { candidates, fmtDate, groupByName, stars } from "@/lib/stats";
 import type { Drink } from "@/lib/types";
 import { useToast } from "@/components/toast";
@@ -33,24 +34,44 @@ function emptyToNull(s: string): string | null {
   return t ? t : null;
 }
 
+/** 書きかけがないときの、フォームの最初の値 */
+function initialValues(genre: Genre, drinks: Drink[], editing?: Drink | null, template?: Drink | null): Draft {
+  const src = editing ?? template;
+  return {
+    kind: src?.kind ?? drinks[0]?.kind ?? kindsOf(genre)[0].key,
+    name: src?.name ?? "",
+    rating: editing?.rating ?? 0,
+    memo: editing?.memo ?? "",
+    subKind: src?.sub_kind ?? null,
+    /* 味・香りと場所は飲むたびに変わるので、「もう一度」では引き継がない */
+    flavors: editing?.flavors ?? [],
+    place: editing?.place ?? "",
+    origin: src?.origin ?? "",
+    maker: src?.maker ?? "",
+    abv: src?.abv != null ? String(src.abv) : "",
+    when: editing ? toLocalInput(new Date(editing.drank_at)) : null,
+  };
+}
+
 export function RecordSheet({ genre, drinks, words: initialWords, editing, template, onClose: close, onSaved }: Props) {
   const router = useRouter();
   const toast = useToast();
   const openedAt = useRef(Date.now());
   const src = editing ?? template ?? null;
 
-  const lastKind = drinks[0]?.kind;
-  const [kind, setKind] = useState<string>(src?.kind ?? lastKind ?? kindsOf(genre)[0].key);
-  const [name, setName] = useState(src?.name ?? "");
-  const [rating, setRating] = useState<number>(editing?.rating ?? 0);
-  const [memo, setMemo] = useState(editing?.memo ?? "");
-  const [subKind, setSubKind] = useState<string | null>(src?.sub_kind ?? null);
-  const [flavors, setFlavors] = useState<string[]>(src?.flavors ?? []);
-  const [origin, setOrigin] = useState(src?.origin ?? "");
-  const [maker, setMaker] = useState(src?.maker ?? "");
-  const [place, setPlace] = useState(src?.place ?? "");
-  const [abv, setAbv] = useState(src?.abv != null ? String(src.abv) : "");
-  const [when, setWhen] = useState(toLocalInput(editing ? new Date(editing.drank_at) : new Date()));
+  /* 開いたときの値。保存後に一覧が更新されても変えない */
+  const [base] = useState(() => initialValues(genre, drinks, editing, template));
+  const [kind, setKind] = useState(base.kind);
+  const [name, setName] = useState(base.name);
+  const [rating, setRating] = useState(base.rating);
+  const [memo, setMemo] = useState(base.memo);
+  const [subKind, setSubKind] = useState(base.subKind);
+  const [flavors, setFlavors] = useState(base.flavors);
+  const [origin, setOrigin] = useState(base.origin);
+  const [maker, setMaker] = useState(base.maker);
+  const [place, setPlace] = useState(base.place);
+  const [abv, setAbv] = useState(base.abv);
+  const [when, setWhen] = useState(() => base.when ?? toLocalInput(new Date()));
   const [showWhen, setShowWhen] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [words, setWords] = useState(initialWords);
@@ -59,6 +80,58 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [draftReady, setDraftReady] = useState(false);
+  const starsRef = useRef<HTMLDivElement>(null);
+  const kindsRef = useRef<HTMLDivElement>(null);
+
+  const storeKey = draftKey(genre, editing?.id, template?.id);
+  const current: Draft = {
+    kind, name, rating, memo, subKind, flavors, place, origin, maker, abv,
+    when: showWhen || editing ? when : null,
+  };
+  const currentJson = JSON.stringify(current);
+  /* 新規で種類を選び直しただけなら、書きかけとは数えない */
+  const dirty = editing
+    ? currentJson !== JSON.stringify(base)
+    : JSON.stringify({ ...current, kind: base.kind }) !== JSON.stringify(base);
+
+  const fill = useCallback((v: Draft) => {
+    setKind(v.kind);
+    setName(v.name);
+    setRating(v.rating);
+    setMemo(v.memo);
+    setSubKind(v.subKind);
+    setFlavors(v.flavors);
+    setOrigin(v.origin);
+    setMaker(v.maker);
+    setPlace(v.place);
+    setAbv(v.abv);
+    setWhen(v.when ?? toLocalInput(new Date()));
+    setShowWhen(v.when != null);
+  }, []);
+
+  /* 描画前に書きかけを戻す。サーバー側では読めないので初期値にはできない */
+  useLayoutEffect(() => {
+    const d = readDraft(storeKey);
+    if (d) {
+      fill(d);
+      setRestored(true);
+    }
+    setDraftReady(true);
+  }, [storeKey, fill]);
+
+  /* 変更のたびに残す。アプリごと閉じられても消えないようにする */
+  useEffect(() => {
+    if (draftReady) writeDraft(storeKey, dirty ? (JSON.parse(currentJson) as Draft) : null);
+  }, [draftReady, storeKey, dirty, currentJson]);
+
+  /* 横に並んだ種類のうち、選んでいるものを見える位置に出す */
+  useEffect(() => {
+    const row = kindsRef.current;
+    const on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row && on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }, [kind]);
 
   /* 下がる動きを見せてから閉じる。動きを減らす設定なら即座に閉じる */
   const onClose = useCallback(() => {
@@ -82,33 +155,50 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
       .slice(0, 5);
   }, [groups, nameKey, nameFocused]);
 
-  const detailCount =
-    (subKind ? 1 : 0) + (flavors.length ? 1 : 0) + [origin, maker, place, abv].filter((v) => v.trim()).length;
+  /* 閉じている間も、何が入っているか分かるように中身を並べる */
+  const detailText = [subKind, maker, origin, abv.trim() && `${abv.trim()}%`, place, ...flavors]
+    .map((v) => v?.trim())
+    .filter(Boolean)
+    .join("・");
+
+  /* 閉じても入力は残る。残したことだけ伝える */
+  const dismiss = useCallback(() => {
+    if (closing) return;
+    if (dirty) toast.show({ title: "書きかけを残しました", sub: "次に開くと続きから書けます", ms: 2500 });
+    onClose();
+  }, [closing, dirty, onClose, toast]);
 
   /* 背景のスクロールを止め、Esc で閉じる */
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") dismiss();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [dismiss]);
 
+  /* 銘柄に固有のものだけ引き継ぐ。味・香りと場所、すでに書いた★とメモには触らない */
   function applyFrom(d: Drink) {
     setKind(d.kind);
     setName(d.name);
     setSubKind(d.sub_kind);
-    setFlavors(d.flavors ?? []);
+    if (d.kind !== kind) keepUsableFlavors(d.kind);
     setOrigin(d.origin ?? "");
     setMaker(d.maker ?? "");
-    setPlace(d.place ?? "");
     setAbv(d.abv != null ? String(d.abv) : "");
     setNameFocused(false);
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    starsRef.current?.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" });
+  }
+
+  function keepUsableFlavors(nextKind: string) {
+    const nextDef = kindOf(genre, nextKind);
+    setFlavors((prev) => prev.filter((f) => nextDef.flavors.includes(f) || words.includes(f)));
   }
 
   function changeKind(next: string) {
@@ -116,8 +206,7 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
     setKind(next);
     /* 名前・★・メモは残す。種類に紐づく細かい種類とフレーバーだけ外す（F-12） */
     setSubKind(null);
-    const nextDef = kindOf(genre, next);
-    setFlavors((prev) => prev.filter((f) => nextDef.flavors.includes(f) || words.includes(f)));
+    keepUsableFlavors(next);
   }
 
   function toggleFlavor(f: string) {
@@ -175,6 +264,7 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
         setError("保存できませんでした。通信状態を確認してください。");
         return;
       }
+      writeDraft(storeKey, null);
       toast.show({ title: "保存しました" });
       onClose();
       router.refresh();
@@ -190,16 +280,18 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
         : past
           ? `前回は${fmtDate(past.latest.drank_at)}`
           : "はじめての記録です";
+    /* 保存を待たずに「直す」を出せるよう、id もこちらで決める */
+    const id = crypto.randomUUID();
     const clientId = crypto.randomUUID();
     const entrySeconds = Math.round((Date.now() - openedAt.current) / 1000);
+    writeDraft(storeKey, null);
     onSaved?.(clientId);
     onClose();
-    toast.show({ title: `${row.name}　${nth}回目`, sub, ms: 4500 });
 
-    const insert = async () => {
+    const insert = async (): Promise<boolean> => {
       const { error } = await supabase
         .from("drinks")
-        .upsert({ ...row, client_id: clientId, entry_seconds: entrySeconds }, { onConflict: "user_id,client_id" });
+        .upsert({ ...row, id, client_id: clientId, entry_seconds: entrySeconds }, { onConflict: "user_id,client_id" });
       if (error) {
         toast.show({
           title: "保存できませんでした",
@@ -207,17 +299,31 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
           ms: 10000,
           action: { label: "再試行", run: () => void insert() },
         });
-        return;
+        return false;
       }
       router.refresh();
+      return true;
     };
-    await insert();
+    const saved = insert();
+    toast.show({
+      title: `${row.name}　${nth}回目`,
+      sub,
+      ms: 6000,
+      action: {
+        label: "直す",
+        run: async () => {
+          /* 通信が終わる前に押されたら、保存を待ってから開く */
+          if (await saved) router.push(`${GENRES[genre].path}?edit=${id}`, { scroll: false });
+        },
+      },
+    });
+    await saved;
   }
 
   const title = editing ? "記録を直す" : `${GENRES[genre].label}を記録`;
 
   return (
-    <div className={`sheet-backdrop g-${genre}${closing ? " closing" : ""}`} onClick={onClose}>
+    <div className={`sheet-backdrop g-${genre}${closing ? " closing" : ""}`} onClick={dismiss}>
       <div
         className="sheet"
         role="dialog"
@@ -227,13 +333,30 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
       >
         <div className="sheet-head">
           <h2 id="sheet-title">{title}</h2>
-          <button type="button" className="linkbtn" onClick={onClose}>
+          <button type="button" className="linkbtn" onClick={dismiss}>
             閉じる
           </button>
         </div>
 
         <div className="sheet-body">
           {error && <p className="errbox">{error}</p>}
+
+          {restored && (
+            <div className="draft-note" role="status">
+              <span>書きかけの続きです</span>
+              <button
+                type="button"
+                className="linkbtn"
+                onClick={() => {
+                  fill(base);
+                  setShowWhen(false);
+                  setRestored(false);
+                }}
+              >
+                {editing ? "元に戻す" : "消して新しく"}
+              </button>
+            </div>
+          )}
 
           {quick.length > 0 && (
             <div className="field">
@@ -260,7 +383,7 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
             <span className="label" id="lbl-kind">
               種類
             </span>
-            <div className="chips" role="group" aria-labelledby="lbl-kind">
+            <div className="scroll-chips" role="group" aria-labelledby="lbl-kind" ref={kindsRef}>
               {kindsOf(genre).map((k) => (
                 <button
                   key={k.key}
@@ -309,7 +432,7 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
             <span className="label" id="lbl-rating">
               好み
             </span>
-            <div className="stars" role="radiogroup" aria-labelledby="lbl-rating">
+            <div className="stars" ref={starsRef} role="radiogroup" aria-labelledby="lbl-rating">
               {[1, 2, 3, 4, 5].map((n) => (
                 <button
                   key={n}
@@ -373,7 +496,7 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
           >
             <span>
               詳しく書く
-              {detailCount > 0 && !showMore && <span className="muted">（{detailCount}項目入力済み）</span>}
+              {detailText && !showMore && <span className="filled">{detailText}</span>}
             </span>
             <span aria-hidden="true">{showMore ? "−" : "＋"}</span>
           </button>
