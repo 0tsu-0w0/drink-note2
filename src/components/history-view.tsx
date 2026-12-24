@@ -9,6 +9,7 @@ import { historyCache } from "@/lib/history-cache";
 import { applyReturnScroll } from "@/lib/return-to";
 import type { Drink } from "@/lib/types";
 import { DrinkRow } from "@/components/drink-row";
+import { HistorySwitch } from "@/components/history-switch";
 import { SearchIcon } from "@/components/icons";
 import { DRINKS_CHANGED } from "@/components/toast";
 import { DRINK_COLUMNS } from "@/lib/columns";
@@ -125,6 +126,7 @@ export function HistoryView() {
     <div className={`page ${genre ? `g-${genre}` : ""}`}>
       <div className="page-head">
         <h1 className="page-title">履歴</h1>
+        <HistorySwitch />
       </div>
 
       <div className="filters">

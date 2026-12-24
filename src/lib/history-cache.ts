@@ -14,3 +14,14 @@ export const historyCache = {
     entry = null;
   },
 };
+
+/** カレンダーの月ごとの控え（メモリだけ）。前後の月へ移ったときにすぐ出す */
+const months = new Map<string, Drink[]>();
+
+export const monthCache = {
+  get: (month: string) => months.get(month),
+  set: (month: string, rows: Drink[]) => {
+    months.set(month, rows);
+  },
+  clear: () => months.clear(),
+};

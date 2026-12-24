@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { HistoryView } from "@/components/history-view";
+import { HistoryRoot } from "@/components/history-root";
 import { PageTransition } from "@/components/page-transition";
 
 export const metadata = { title: "履歴" };
@@ -8,7 +8,7 @@ export default function Page() {
   return (
     <PageTransition>
       <Suspense>
-        <HistoryView />
+        <HistoryRoot />
       </Suspense>
     </PageTransition>
   );

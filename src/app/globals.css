@@ -317,6 +317,35 @@ section:first-of-type > .day-head { margin-top: 0; }
 .scroll-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .scroll-chips .chip { flex: none; }
 
+/* ============ カレンダー ============ */
+.seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
+.seg button {
+  min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: none;
+  font-size: 14px; font-weight: 600; color: var(--ink-2); transition: background-color 150ms ease;
+}
+.seg button[aria-pressed="true"] { background: var(--surface); background: light-dark(var(--surface), #51473f); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; }
+.cal-head h2 { font-size: 18px; margin: 0; }
+.cal-head button { width: 48px; height: 48px; border: 0; background: none; font-size: 26px; line-height: 1; border-radius: 999px; }
+.cal-head button:disabled { opacity: .3; cursor: default; }
+.cal-total { display: flex; gap: 16px; margin: 0 4px 10px; font-size: 14px; color: var(--ink-2); }
+.cal-total .cal-dot { margin-right: 6px; vertical-align: 1px; }
+.cal-dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: var(--accent); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.cal-grid .wd { font-size: 13px; color: var(--muted); }
+.cal-grid .day {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  height: 48px; padding: 6px 0 0; border: 0; border-radius: 12px; background: none; min-width: 0;
+}
+.cal-grid .day .n { line-height: 1.4; }
+.cal-grid .day[aria-current="date"] .n { font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.cal-grid .day:disabled { color: var(--muted); opacity: .6; cursor: default; }
+/* 地が濃いほうの色に変わるので、丸は反対のテーマの色を使う */
+.cal-grid .day[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.cal-grid .day[aria-pressed="true"] .cal-dot { background: color-mix(in srgb, var(--accent) 72%, var(--bg)); }
+.dots { display: flex; gap: 3px; align-items: center; height: 7px; }
+.dots .plus { font-size: 12px; font-weight: 700; line-height: 7px; }
+
 /* ============ ようこそ ============ */
 .welcome {
   min-height: 100dvh; display: flex; flex-direction: column; justify-content: center;
