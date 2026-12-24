@@ -1,13 +1,16 @@
+"use client";
+
 import Link from "next/link";
 import { kindLabel } from "@/lib/domain";
 import { fmtTime, stars } from "@/lib/stats";
+import { rememberFrom } from "@/lib/return-to";
 import type { Drink } from "@/lib/types";
 
 export function DrinkRow({ d, showDay, fresh }: { d: Drink; showDay?: string; fresh?: boolean }) {
   const meta = [kindLabel(d.genre, d.kind), d.sub_kind, d.maker, d.place].filter(Boolean).join("・");
   return (
     <li>
-      <Link href={`/d/${d.id}`} className={`drink-row g-${d.genre}${fresh ? " fresh" : ""}`} transitionTypes={["nav-forward"]}>
+      <Link href={`/d/${d.id}`} className={`drink-row g-${d.genre}${fresh ? " fresh" : ""}`} transitionTypes={["nav-forward"]} onClick={() => rememberFrom(d.id)}>
         <span className="bar" aria-hidden="true" />
         <span className="body">
           <span className="name" style={{ display: "block" }}>

@@ -5,8 +5,13 @@ import { GENRES, kindLabel } from "@/lib/domain";
 import type { Drink } from "@/lib/types";
 import { DRINK_COLUMNS, isUuid } from "@/lib/load";
 import { DetailActions } from "@/components/detail-actions";
+import { BackLink } from "@/components/back-link";
 import { DetailWhen } from "@/components/detail-when";
+import { PastList, type PastDrink } from "@/components/past-list";
 import { PageTransition } from "@/components/page-transition";
+
+/** 詳細に並べる、同じ銘柄のほかの記録の数 */
+const PAST = 10;
 
 export const metadata = { title: "記録" };
 
@@ -19,10 +24,15 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const d = data as unknown as Drink | null;
   if (!d) notFound();
 
-  const { count } = await supabase
+  const { data: pastData, count: others } = await supabase
     .from("drinks")
-    .select("id", { count: "exact", head: true })
-    .eq("name_key", d.name_key);
+    .select("id,drank_at,rating,memo,place", { count: "exact" })
+    .eq("genre", d.genre)
+    .eq("name_key", d.name_key)
+    .neq("id", d.id)
+    .order("drank_at", { ascending: false })
+    .limit(PAST);
+  const past = (pastData ?? []) as unknown as PastDrink[];
 
   const rows: [string, React.ReactNode][] = [];
   if (d.sub_kind) rows.push(["細かい種類", d.sub_kind]);
@@ -35,9 +45,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     <PageTransition>
     <div className={`page g-${d.genre}`}>
       <div className="page-head">
-        <Link href="/history" className="linkbtn" style={{ textDecoration: "none" }} transitionTypes={["nav-back"]}>
-          ‹ 履歴
-        </Link>
+        <BackLink id={d.id} />
       </div>
 
       <p className="detail-meta">
@@ -46,7 +54,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <h1 className="detail-name">{d.name}</h1>
       <p className="detail-meta">
         <DetailWhen iso={d.drank_at} />
-        {count && count > 1 ? `・これまで${count}回` : ""}
+        {others ? (
+          <>
+            ・<a href="#past">これまで{others + 1}回</a>
+          </>
+        ) : null}
       </p>
       {d.rating ? (
         <p className="stars-text" style={{ fontSize: 28, margin: "8px 0" }} aria-label={`${d.rating}つ星`}>
@@ -80,6 +92,22 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <div className="section">
         <DetailActions drink={d} />
       </div>
+
+      {past.length > 0 && (
+        <section className="section" id="past" aria-labelledby="h-past">
+          <h2 className="section-title" id="h-past">
+            ほかの日の記録
+          </h2>
+          <PastList items={past} />
+          {(others ?? 0) > PAST && (
+            <p style={{ textAlign: "center", margin: "8px 0 0" }}>
+              <Link href={`/history?q=${encodeURIComponent(d.name)}&genre=${d.genre}`} className="linkbtn" style={{ textDecoration: "none", display: "inline-block" }}>
+                すべて見る
+              </Link>
+            </p>
+          )}
+        </section>
+      )}
     </div>
     </PageTransition>
   );

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { GENRES } from "@/lib/domain";
+import { listFrom } from "@/lib/return-to";
 import type { Drink } from "@/lib/types";
 import { DRINKS_CHANGED, useToast } from "@/components/toast";
 
@@ -40,7 +41,7 @@ export function DetailActions({ drink }: { drink: Drink }) {
         },
       },
     });
-    router.replace("/history", { transitionTypes: ["nav-back"] });
+    router.replace(listFrom(drink.id), { transitionTypes: ["nav-back"] });
     router.refresh();
   }
 

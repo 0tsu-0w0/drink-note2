@@ -288,16 +288,29 @@ export function RecordSheet({ genre, drinks, words: initialWords, editing, templ
     onSaved?.(clientId);
     onClose();
 
+    /* 失敗しても入力を失わないよう、書きかけに戻す。先に別の書きかけがあれば上書きしない */
+    const newKey = draftKey(genre);
+    const values: Draft = { ...current, when: toLocalInput(drankAt) };
+    const isMine = () => JSON.stringify(readDraft(newKey)) === JSON.stringify(values);
+
     const insert = async (): Promise<boolean> => {
       const { error } = await supabase
         .from("drinks")
         .upsert({ ...row, id, client_id: clientId, entry_seconds: entrySeconds }, { onConflict: "user_id,client_id" });
       if (error) {
+        if (!readDraft(newKey)) writeDraft(newKey, values);
         toast.show({
           title: "保存できませんでした",
-          sub: "通信状態を確認してください",
-          ms: 10000,
-          action: { label: "再試行", run: () => void insert() },
+          sub: isMine() ? "内容は書きかけに残っています" : "通信状態を確認してください",
+          ms: 30000,
+          action: {
+            label: "再試行",
+            run: async () => {
+              if (!(await insert())) return;
+              if (isMine()) writeDraft(newKey, null);
+              toast.show({ title: "保存しました" });
+            },
+          },
         });
         return false;
       }

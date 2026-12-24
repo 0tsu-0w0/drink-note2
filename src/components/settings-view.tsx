@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { clearDrafts } from "@/lib/draft";
+import { historyCache } from "@/lib/history-cache";
 
 type Theme = "system" | "light" | "dark";
 
@@ -34,6 +35,7 @@ export function SettingsView({ account, provider }: { account: string; provider:
   async function signOut() {
     setBusy(true);
     clearDrafts();
+    historyCache.clear();
     await createClient().auth.signOut();
     router.replace("/");
     router.refresh();
@@ -50,6 +52,7 @@ export function SettingsView({ account, provider }: { account: string; provider:
       return;
     }
     clearDrafts();
+    historyCache.clear();
     await supabase.auth.signOut();
     router.replace("/");
     router.refresh();

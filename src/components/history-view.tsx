@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { GENRES, isGenre, kindsOf, type Genre } from "@/lib/domain";
 import { dayKey, fmtDay } from "@/lib/stats";
+import { historyCache } from "@/lib/history-cache";
+import { applyReturnScroll } from "@/lib/return-to";
 import type { Drink } from "@/lib/types";
 import { DrinkRow } from "@/components/drink-row";
 import { SearchIcon } from "@/components/icons";
@@ -12,6 +14,8 @@ import { DRINKS_CHANGED } from "@/components/toast";
 import { DRINK_COLUMNS } from "@/lib/columns";
 
 const PAGE = 30;
+/** 読み直すときに一度に取る上限 */
+const MAX_RELOAD = 300;
 
 /** PostgREST の or() 構文を壊す文字を取り除く */
 function cleanQuery(q: string) {
@@ -28,11 +32,16 @@ export function HistoryView() {
   const qParam = params.get("q") ?? "";
 
   const [q, setQ] = useState(qParam);
-  const [rows, setRows] = useState<Drink[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = JSON.stringify([genre, kind, minRating, qParam]);
+  const [cached] = useState(() => historyCache.get(cacheKey));
+  const [rows, setRows] = useState<Drink[]>(cached?.rows ?? []);
+  const [hasMore, setHasMore] = useState(cached?.hasMore ?? false);
+  const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState<string | null>(null);
   const reqId = useRef(0);
+
+  /* 詳細から戻ったとき、控えの一覧が並んだ状態で元の位置に戻す */
+  useLayoutEffect(() => applyReturnScroll("/history"), []);
 
   const setParam = useCallback(
     (patch: Record<string, string | null>) => {
@@ -54,7 +63,7 @@ export function HistoryView() {
   }, [q, qParam, setParam]);
 
   const fetchPage = useCallback(
-    async (offset: number) => {
+    async (offset: number, size = PAGE) => {
       const id = ++reqId.current;
       setLoading(true);
       setError(null);
@@ -62,7 +71,7 @@ export function HistoryView() {
         .from("drinks")
         .select(DRINK_COLUMNS)
         .order("drank_at", { ascending: false })
-        .range(offset, offset + PAGE);
+        .range(offset, offset + size);
       if (genre) query = query.eq("genre", genre);
       if (genre && kind) query = query.eq("kind", kind);
       if (minRating) query = query.gte("rating", minRating);
@@ -81,19 +90,25 @@ export function HistoryView() {
         return;
       }
       const list = (data ?? []) as unknown as Drink[];
-      setHasMore(list.length > PAGE);
-      const page = list.slice(0, PAGE);
-      setRows((prev) => (offset === 0 ? page : [...prev, ...page]));
+      const more = list.length > size;
+      const page = list.slice(0, size);
+      const all = offset === 0 ? page : [...(historyCache.get(cacheKey)?.rows ?? []), ...page];
+      historyCache.set({ key: cacheKey, rows: all, hasMore: more });
+      setHasMore(more);
+      setRows(all);
     },
-    [genre, kind, minRating, qParam],
+    [genre, kind, minRating, qParam, cacheKey],
   );
 
   useEffect(() => {
-    void fetchPage(0);
-    const onChange = () => void fetchPage(0);
+    /* 「もっと見る」で広げた分を縮めずに読み直す */
+    const reload = () =>
+      void fetchPage(0, Math.min(MAX_RELOAD, Math.max(PAGE, historyCache.get(cacheKey)?.rows.length ?? 0)));
+    reload();
+    const onChange = reload;
     window.addEventListener(DRINKS_CHANGED, onChange);
     return () => window.removeEventListener(DRINKS_CHANGED, onChange);
-  }, [fetchPage]);
+  }, [fetchPage, cacheKey]);
 
   /* 日付ごとにまとめる */
   const days: { key: string; label: string; items: Drink[] }[] = [];

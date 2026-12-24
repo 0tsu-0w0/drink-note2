@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GENRES, type Genre } from "@/lib/domain";
 import { fmtDay, ranking, stars, weekSummary } from "@/lib/stats";
+import { applyReturnScroll, rememberFrom } from "@/lib/return-to";
 import type { Drink } from "@/lib/types";
 import { DrinkRow } from "@/components/drink-row";
 import { RecordSheet } from "@/components/record-sheet";
@@ -27,7 +28,11 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
   const [now, setNow] = useState<Date | null>(null);
   /* 直前に保存した記録（一覧で一瞬だけ色づける） */
   const [freshId, setFreshId] = useState<string | null>(null);
-  useEffect(() => setNow(new Date()), []);
+  useLayoutEffect(() => setNow(new Date()), []);
+  /* まとめが入って高さが決まってから、元の位置に戻す */
+  useLayoutEffect(() => {
+    if (now) applyReturnScroll(GENRES[genre].path);
+  }, [now, genre]);
 
   useEffect(() => {
     if (editing || template) {
@@ -71,7 +76,7 @@ export function GenreHome({ genre, drinks, words, editing, template }: Props) {
             <div className="k">いちばん</div>
             <div className="v small">
               {week?.best ? (
-                <Link href={`/d/${week.best.id}`} style={{ textDecoration: "none" }} transitionTypes={["nav-forward"]}>
+                <Link href={`/d/${week.best.id}`} style={{ textDecoration: "none" }} transitionTypes={["nav-forward"]} onClick={() => rememberFrom(week.best!.id)}>
                   {week.best.name}
                 </Link>
               ) : (
