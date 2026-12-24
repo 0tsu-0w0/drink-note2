@@ -21,6 +21,8 @@ export type Drink = {
   entry_seconds: number | null;
   visibility: "private" | "unlisted";
   hide_place: boolean;
+  /** 公開中だけ入る。共有ページの URL に使う */
+  share_id: string | null;
   created_at: string;
   updated_at: string;
 };

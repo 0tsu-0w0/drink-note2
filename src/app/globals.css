@@ -345,6 +345,14 @@ section:first-of-type > .day-head { margin-top: 0; }
 .scroll-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .scroll-chips .chip { flex: none; }
 
+/* ============ 共有 ============ */
+.shared { padding-top: 32px; padding-bottom: calc(48px + var(--safe-b)); }
+.shared .fineprint { margin-top: 40px; }
+.dl.section { margin-top: 20px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 8px; }
+.check input { width: 22px; height: 22px; accent-color: var(--accent); }
+.linkbtn.danger { color: var(--danger); }
+
 /* ============ カレンダー ============ */
 /* 文中のリンク。見た目を変えずに押せる範囲だけ広げる */
 .fineprint a, .prose > p:first-child a, a[href="#past"] { padding-block: 14px; }

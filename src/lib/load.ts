@@ -6,10 +6,8 @@ import type { Drink } from "@/lib/types";
 import { DRINK_COLUMNS } from "@/lib/columns";
 export { DRINK_COLUMNS };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function isUuid(v: unknown): v is string {
-  return typeof v === "string" && UUID.test(v);
-}
+import { isUuid } from "@/lib/uuid";
+export { isUuid };
 
 /** ジャンルのタブに必要なデータ。候補と集計は直近300件から作る */
 export async function loadGenre(genre: Genre, params: { edit?: string; again?: string }) {

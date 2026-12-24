@@ -178,6 +178,7 @@ const toDrink = ({ uid, row }: Item): Drink => ({
   name_key: normalizeName(row.name),
   visibility: "private",
   hide_place: false,
+  share_id: null,
   created_at: row.drank_at,
   updated_at: row.drank_at,
 });
